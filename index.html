@@ -1,0 +1,762 @@
+const ComponentFunction = function() {
+  // @section:imports @depends:[]
+  const React = require('react');
+  const { useState, useEffect, useContext, useMemo, useCallback } = React;
+  const { View, Text, StyleSheet, ScrollView, TouchableOpacity, TextInput, Modal, Alert, Platform, StatusBar, ActivityIndicator, KeyboardAvoidingView, FlatList } = require('react-native');
+  const { MaterialIcons } = require('@expo/vector-icons');
+  const { createBottomTabNavigator } = require('@react-navigation/bottom-tabs');
+  const { useSafeAreaInsets } = require('react-native-safe-area-context');
+  const { useQuery, useMutation } = require('platform-hooks');
+  // @end:imports
+
+  // @section:constants @depends:[]
+  var TAB_MENU_HEIGHT = Platform.OS === 'web' ? 56 : 49;
+  var SCROLL_EXTRA_PADDING = 16;
+  var WEB_TAB_MENU_PADDING = 90;
+  var FAB_SPACING = 16;
+  // @end:constants
+
+  // @section:theme @depends:[]
+  const storageStrategy = 'all-local';
+  const primaryColor = '#0F3460';
+  const accentColor = '#64FFDA';
+  const backgroundColor = '#0A0E27';
+  const cardColor = '#1A1F3A';
+  const textPrimary = '#FFFFFF';
+  const textSecondary = '#B0BEC5';
+  const designStyle = 'glassmorphic';
+
+  const Tab = createBottomTabNavigator();
+  // @end:theme
+
+  // @section:ThemeContext @depends:[theme]
+  const ThemeContext = React.createContext();
+  const ThemeProvider = function(props) {
+    const darkModeState = useState(true);
+    const darkMode = darkModeState[0];
+    const setDarkMode = darkModeState[1];
+    const lightTheme = useMemo(function() {
+      return {
+        colors: {
+          primary: primaryColor,
+          accent: accentColor,
+          background: backgroundColor,
+          card: cardColor,
+          textPrimary: textPrimary,
+          textSecondary: textSecondary,
+          border: '#37474F',
+          success: '#00E676',
+          error: '#FF5252',
+          warning: '#FFD740'
+        }
+      };
+    }, []);
+    const darkTheme = useMemo(function() {
+      return {
+        colors: {
+          primary: primaryColor,
+          accent: accentColor,
+          background: backgroundColor,
+          card: cardColor,
+          textPrimary: textPrimary,
+          textSecondary: textSecondary,
+          border: '#37474F',
+          success: '#00E676',
+          error: '#FF5252',
+          warning: '#FFD740'
+        }
+      };
+    }, []);
+    const theme = darkMode ? darkTheme : lightTheme;
+    const toggleDarkMode = useCallback(function() {
+      setDarkMode(function(prev) { return !prev; });
+    }, []);
+    const value = useMemo(function() {
+      return { theme: theme, darkMode: darkMode, toggleDarkMode: toggleDarkMode, designStyle: designStyle };
+    }, [theme, darkMode, toggleDarkMode]);
+    return React.createElement(ThemeContext.Provider, { testID: 'Provider-1', value: value }, props.children);
+  };
+  const useTheme = function() { return useContext(ThemeContext); };
+  // @end:ThemeContext
+
+  // @section:VoiceSystem @depends:[ThemeContext]
+  const VoiceSystem = function() {
+    const isListeningState = useState(false);
+    const isListening = isListeningState[0];
+    const setIsListening = isListeningState[1];
+    const currentResponseState = useState('');
+    const currentResponse = currentResponseState[0];
+    const setCurrentResponse = currentResponseState[1];
+    
+    const startListening = useCallback(function() {
+      setIsListening(true);
+      setCurrentResponse('Listening...');
+      
+      if (Platform.OS === 'web' && window.webkitSpeechRecognition) {
+        const recognition = new window.webkitSpeechRecognition();
+        recognition.continuous = false;
+        recognition.interimResults = false;
+        recognition.lang = 'en-US';
+        
+        recognition.onresult = function(event) {
+          const transcript = event.results[0][0].transcript;
+          setIsListening(false);
+          processVoiceCommand(transcript);
+        };
+        
+        recognition.onerror = function() {
+          setIsListening(false);
+          setCurrentResponse('Voice recognition failed');
+        };
+        
+        recognition.start();
+      } else {
+        setTimeout(function() {
+          setIsListening(false);
+          setCurrentResponse('Voice input not supported on this device');
+        }, 2000);
+      }
+    }, []);
+    
+    const speak = useCallback(function(text) {
+      setCurrentResponse(text);
+      
+      if (Platform.OS === 'web' && window.speechSynthesis) {
+        const utterance = new SpeechSynthesisUtterance(text);
+        utterance.rate = 0.9;
+        utterance.pitch = 0.8;
+        utterance.voice = window.speechSynthesis.getVoices().find(function(voice) {
+          return voice.name.includes('Male') || voice.name.includes('Microsoft David');
+        });
+        window.speechSynthesis.speak(utterance);
+      }
+    }, []);
+    
+    const processVoiceCommand = useCallback(function(command) {
+      const lowerCommand = command.toLowerCase();
+      
+      if (lowerCommand.includes('hello')) {
+        speak('Hello. How can I assist you today?');
+      } else if (lowerCommand.includes('time')) {
+        const time = new Date().toLocaleTimeString();
+        speak('The time is ' + time);
+      } else if (lowerCommand.includes('weather')) {
+        getWeatherData();
+      } else if (lowerCommand.includes('youtube')) {
+        speak('Opening YouTube');
+        if (Platform.OS === 'web') {
+          window.open('https://youtube.com', '_blank');
+        }
+      } else if (lowerCommand.includes('google')) {
+        speak('Opening Google');
+        if (Platform.OS === 'web') {
+          window.open('https://google.com', '_blank');
+        }
+      } else if (lowerCommand.includes('scan')) {
+        speak('Scanning systems');
+        setTimeout(function() {
+          speak('All systems operational. No threats detected.');
+        }, 2000);
+      } else if (lowerCommand.includes('status')) {
+        speak('All systems are functioning at full capacity');
+      } else {
+        speak('I am still learning. Please try another command.');
+      }
+    }, []);
+    
+    const getWeatherData = useCallback(function() {
+      speak('Accessing weather data');
+      
+      if (Platform.OS === 'web' && navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          function(position) {
+            const lat = position.coords.latitude;
+            const lon = position.coords.longitude;
+            
+            fetch('https://api.open-meteo.com/v1/forecast?latitude=' + lat + '&longitude=' + lon + '&current_weather=true')
+              .then(function(response) { return response.json(); })
+              .then(function(data) {
+                const temp = Math.round(data.current_weather.temperature);
+                const windSpeed = Math.round(data.current_weather.windspeed);
+                speak('Current temperature is ' + temp + ' degrees. Wind speed is ' + windSpeed + ' kilometers per hour.');
+              })
+              .catch(function() {
+                speak('Weather data unavailable');
+              });
+          },
+          function() {
+            speak('Location access denied');
+          }
+        );
+      } else {
+        speak('Location services not available');
+      }
+    }, []);
+    
+    return { isListening: isListening, currentResponse: currentResponse, startListening: startListening, speak: speak, processVoiceCommand: processVoiceCommand };
+  };
+  // @end:VoiceSystem
+
+  // @section:HomeScreen-state @depends:[ThemeContext]
+  const useHomeScreenState = function() {
+    const themeContext = useTheme();
+    const theme = themeContext.theme;
+    const voiceSystem = VoiceSystem();
+    const textInputState = useState('');
+    const textInput = textInputState[0];
+    const setTextInput = textInputState[1];
+    const commandHistoryState = useState([
+      { id: '1', command: 'System initialized', response: 'Jarvis is online', timestamp: new Date().toLocaleTimeString() },
+      { id: '2', command: 'Welcome message', response: 'All systems operational', timestamp: new Date().toLocaleTimeString() }
+    ]);
+    const commandHistory = commandHistoryState[0];
+    const setCommandHistory = commandHistoryState[1];
+    const isProcessingState = useState(false);
+    const isProcessing = isProcessingState[0];
+    const setIsProcessing = isProcessingState[1];
+    
+    return {
+      theme: theme,
+      voiceSystem: voiceSystem,
+      textInput: textInput,
+      setTextInput: setTextInput,
+      commandHistory: commandHistory,
+      setCommandHistory: setCommandHistory,
+      isProcessing: isProcessing,
+      setIsProcessing: setIsProcessing
+    };
+  };
+  // @end:HomeScreen-state
+
+  // @section:HomeScreen-handlers @depends:[HomeScreen-state]
+  const homeScreenHandlers = {
+    processTextCommand: function(state, command) {
+      if (!command.trim()) return;
+      
+      state.setIsProcessing(true);
+      const newHistoryItem = {
+        id: Date.now().toString(),
+        command: command,
+        response: 'Processing...',
+        timestamp: new Date().toLocaleTimeString()
+      };
+      
+      state.setCommandHistory(function(prev) {
+        return [newHistoryItem].concat(prev);
+      });
+      
+      setTimeout(function() {
+        const lowerCommand = command.toLowerCase();
+        let response = '';
+        
+        if (lowerCommand.includes('hello')) {
+          response = 'Hello. How can I assist you today?';
+        } else if (lowerCommand.includes('time')) {
+          response = 'Current time: ' + new Date().toLocaleTimeString();
+        } else if (lowerCommand.includes('date')) {
+          response = 'Today is ' + new Date().toDateString();
+        } else if (lowerCommand.includes('weather')) {
+          response = 'Accessing weather systems...';
+        } else if (lowerCommand.includes('youtube')) {
+          response = 'Opening YouTube';
+          if (Platform.OS === 'web') {
+            window.open('https://youtube.com', '_blank');
+          }
+        } else if (lowerCommand.includes('google')) {
+          response = 'Opening Google';
+          if (Platform.OS === 'web') {
+            window.open('https://google.com', '_blank');
+          }
+        } else if (lowerCommand.includes('scan')) {
+          response = 'Scanning complete. All systems nominal.';
+        } else if (lowerCommand.includes('status')) {
+          response = 'All systems functioning at optimal capacity';
+        } else if (lowerCommand.includes('access')) {
+          response = 'Access granted. Welcome back.';
+        } else {
+          response = 'Command not recognized. Please try again.';
+        }
+        
+        state.setCommandHistory(function(prev) {
+          return prev.map(function(item) {
+            if (item.id === newHistoryItem.id) {
+              return Object.assign({}, item, { response: response });
+            }
+            return item;
+          });
+        });
+        
+        state.voiceSystem.speak(response);
+        state.setTextInput('');
+        state.setIsProcessing(false);
+      }, 1000);
+    },
+    
+    handleVoiceInput: function(state) {
+      state.voiceSystem.startListening();
+    }
+  };
+  // @end:HomeScreen-handlers
+
+  // @section:SystemStatusCard @depends:[styles]
+  const SystemStatusCard = function(props) {
+    const theme = props.theme;
+    
+    return React.createElement(View, { testID: 'View-1', style: [styles.statusCard, { backgroundColor: theme.colors.card, borderColor: theme.colors.accent }], componentId: 'system-status-card' },
+      React.createElement(View, { testID: 'View-2', style: styles.statusHeader, componentId: 'status-header' },
+        React.createElement(MaterialIcons, { testID: 'MaterialIcons-1', name: 'memory', size: 20, color: theme.colors.accent }),
+        React.createElement(Text, { testID: 'Text-1', style: [styles.statusTitle, { color: theme.colors.textPrimary }] }, 'System Status')
+      ),
+      React.createElement(View, { testID: 'View-3', style: styles.statusGrid, componentId: 'status-grid' },
+        React.createElement(View, { testID: 'View-4', style: styles.statusItem, componentId: 'status-power' },
+          React.createElement(Text, { testID: 'Text-2', style: [styles.statusLabel, { color: theme.colors.textSecondary }] }, 'Power'),
+          React.createElement(Text, { testID: 'Text-3', style: [styles.statusValue, { color: theme.colors.accent }] }, '100%')
+        ),
+        React.createElement(View, { testID: 'View-5', style: styles.statusItem, componentId: 'status-network' },
+          React.createElement(Text, { testID: 'Text-4', style: [styles.statusLabel, { color: theme.colors.textSecondary }] }, 'Network'),
+          React.createElement(Text, { testID: 'Text-5', style: [styles.statusValue, { color: theme.colors.success }] }, 'Online')
+        )
+      )
+    );
+  };
+  // @end:SystemStatusCard
+
+  // @section:CommandInterface @depends:[styles]
+  const CommandInterface = function(props) {
+    const theme = props.theme;
+    const state = props.state;
+    const handlers = props.handlers;
+    
+    return React.createElement(View, { testID: 'View-6', style: [styles.commandInterface, { backgroundColor: theme.colors.card, borderColor: theme.colors.accent }], componentId: 'command-interface' },
+      React.createElement(View, { testID: 'View-7', style: styles.interfaceHeader, componentId: 'interface-header' },
+        React.createElement(MaterialIcons, { testID: 'MaterialIcons-2', name: 'mic', size: 20, color: theme.colors.accent }),
+        React.createElement(Text, { testID: 'Text-6', style: [styles.interfaceTitle, { color: theme.colors.textPrimary }] }, 'Command Interface')
+      ),
+      React.createElement(View, { testID: 'View-8', style: styles.inputContainer, componentId: 'input-container' },
+        React.createElement(TextInput, { testID: 'TextInput-1', value: state.textInput,
+          onChangeText: state.setTextInput,
+          placeholder: 'Type a command...',
+          placeholderTextColor: theme.colors.textSecondary,
+          style: [styles.commandInput, { color: theme.colors.textPrimary, borderColor: theme.colors.border }],
+          multiline: false,
+          autoCapitalize: 'none',
+          componentId: 'command-input'
+        }),
+        React.createElement(TouchableOpacity, { testID: 'TouchableOpacity-1', style: [styles.inputButton, { backgroundColor: theme.colors.primary }],
+          onPress: function() { handlers.processTextCommand(state, state.textInput); },
+          disabled: state.isProcessing,
+          componentId: 'submit-button'
+        },
+          React.createElement(MaterialIcons, { testID: 'MaterialIcons-3', name: 'send', size: 24, color: '#FFFFFF' })
+        )
+      ),
+      React.createElement(TouchableOpacity, { testID: 'TouchableOpacity-2', style: [styles.voiceButton, { backgroundColor: state.voiceSystem.isListening ? theme.colors.accent : theme.colors.primary }],
+        onPress: function() { handlers.handleVoiceInput(state); },
+        componentId: 'voice-button'
+      },
+        React.createElement(MaterialIcons, { testID: 'MaterialIcons-4', name: state.voiceSystem.isListening ? 'mic' : 'mic-none', 
+          size: 28, 
+          color: '#FFFFFF' 
+        }),
+        React.createElement(Text, { testID: 'Text-7', style: styles.voiceButtonText }, 
+          state.voiceSystem.isListening ? 'Listening...' : 'Voice Command'
+        )
+      ),
+      state.voiceSystem.currentResponse ? React.createElement(View, { testID: 'View-9', style: [styles.responseContainer, { backgroundColor: theme.colors.background }], componentId: 'response-container' },
+        React.createElement(Text, { testID: 'Text-8', style: [styles.responseText, { color: theme.colors.accent }] }, state.voiceSystem.currentResponse)
+      ) : null
+    );
+  };
+  // @end:CommandInterface
+
+  // @section:HomeScreen @depends:[HomeScreen-state,HomeScreen-handlers,SystemStatusCard,CommandInterface,styles]
+  const HomeScreen = function() {
+    const state = useHomeScreenState();
+    const handlers = homeScreenHandlers;
+    const insets = useSafeAreaInsets();
+    const scrollTopPadding = insets.top;
+    const scrollBottomPadding = Platform.OS === 'web' ? WEB_TAB_MENU_PADDING : (TAB_MENU_HEIGHT + insets.bottom + SCROLL_EXTRA_PADDING);
+    
+    useEffect(function() {
+      state.voiceSystem.speak('Jarvis is online. All systems operational.');
+    }, []);
+    
+    return React.createElement(ScrollView, { testID: 'ScrollView-1', style: [styles.container, { backgroundColor: state.theme.colors.background }],
+      contentContainerStyle: { paddingTop: scrollTopPadding, paddingBottom: scrollBottomPadding },
+      componentId: 'home-screen'
+    },
+      React.createElement(View, { testID: 'View-10', style: styles.header, componentId: 'home-header' },
+        React.createElement(View, { testID: 'View-11', style: styles.headerTop, componentId: 'header-top' },
+          React.createElement(Text, { testID: 'Text-9', style: [styles.headerTitle, { color: state.theme.colors.textPrimary }] }, 'J.A.R.V.I.S'),
+          React.createElement(View, { testID: 'View-12', style: [styles.statusIndicator, { backgroundColor: state.theme.colors.success }], componentId: 'status-indicator' })
+        ),
+        React.createElement(Text, { testID: 'Text-10', style: [styles.headerSubtitle, { color: state.theme.colors.textSecondary }] }, 'Just A Rather Very Intelligent System'),
+        React.createElement(View, { testID: 'View-13', style: [styles.pulseRing, { borderColor: state.theme.colors.accent }], componentId: 'pulse-ring' })
+      ),
+      
+      React.createElement(SystemStatusCard, { testID: 'SystemStatusCard-1', theme: state.theme }),
+      React.createElement(CommandInterface, { testID: 'CommandInterface-1', theme: state.theme, state: state, handlers: handlers }),
+      
+      React.createElement(View, { testID: 'View-14', style: [styles.historySection, { backgroundColor: state.theme.colors.card, borderColor: state.theme.colors.accent }], componentId: 'history-section' },
+        React.createElement(View, { testID: 'View-15', style: styles.historySectionHeader, componentId: 'history-header' },
+          React.createElement(MaterialIcons, { testID: 'MaterialIcons-5', name: 'history', size: 20, color: state.theme.colors.accent }),
+          React.createElement(Text, { testID: 'Text-11', style: [styles.historySectionTitle, { color: state.theme.colors.textPrimary }] }, 'Command History')
+        ),
+        React.createElement(FlatList, { testID: 'FlatList-1', data: state.commandHistory,
+          keyExtractor: function(item) { return item.id; },
+          renderItem: function(info) {
+            const item = info.item;
+            return React.createElement(View, { testID: 'View-16', style: [styles.historyItem, { borderBottomColor: state.theme.colors.border }], componentId: 'history-item-' + item.id },
+              React.createElement(Text, { testID: 'Text-12', style: [styles.historyCommand, { color: state.theme.colors.textPrimary }] }, '> ' + item.command),
+              React.createElement(Text, { testID: 'Text-13', style: [styles.historyResponse, { color: state.theme.colors.accent }] }, item.response),
+              React.createElement(Text, { testID: 'Text-14', style: [styles.historyTime, { color: state.theme.colors.textSecondary }] }, item.timestamp)
+            );
+          },
+          style: { maxHeight: 300 },
+          componentId: 'history-list'
+        })
+      )
+    );
+  };
+  // @end:HomeScreen
+
+  // @section:SettingsScreen @depends:[ThemeContext,styles]
+  const SettingsScreen = function() {
+    const themeContext = useTheme();
+    const theme = themeContext.theme;
+    const insets = useSafeAreaInsets();
+    const scrollTopPadding = insets.top;
+    const scrollBottomPadding = Platform.OS === 'web' ? WEB_TAB_MENU_PADDING : (TAB_MENU_HEIGHT + insets.bottom + SCROLL_EXTRA_PADDING);
+    
+    const voiceSpeedState = useState(0.9);
+    const voiceSpeed = voiceSpeedState[0];
+    const setVoiceSpeed = voiceSpeedState[1];
+    
+    const autoListenState = useState(false);
+    const autoListen = autoListenState[0];
+    const setAutoListen = autoListenState[1];
+    
+    return React.createElement(ScrollView, { testID: 'ScrollView-2', style: [styles.container, { backgroundColor: theme.colors.background }],
+      contentContainerStyle: { paddingTop: scrollTopPadding, paddingBottom: scrollBottomPadding },
+      componentId: 'settings-screen'
+    },
+      React.createElement(View, { testID: 'View-17', style: styles.settingsHeader, componentId: 'settings-header' },
+        React.createElement(Text, { testID: 'Text-15', style: [styles.settingsTitle, { color: theme.colors.textPrimary }] }, 'System Configuration')
+      ),
+      
+      React.createElement(View, { testID: 'View-18', style: [styles.settingsCard, { backgroundColor: theme.colors.card, borderColor: theme.colors.accent }], componentId: 'voice-settings' },
+        React.createElement(Text, { testID: 'Text-16', style: [styles.settingsCardTitle, { color: theme.colors.textPrimary }] }, 'Voice Settings'),
+        React.createElement(View, { testID: 'View-19', style: styles.settingItem, componentId: 'voice-speed-setting' },
+          React.createElement(Text, { testID: 'Text-17', style: [styles.settingLabel, { color: theme.colors.textSecondary }] }, 'Voice Speed: ' + voiceSpeed),
+          React.createElement(View, { testID: 'View-20', style: styles.settingControls, componentId: 'speed-controls' },
+            React.createElement(TouchableOpacity, { testID: 'TouchableOpacity-3', style: [styles.settingButton, { backgroundColor: theme.colors.primary }],
+              onPress: function() { setVoiceSpeed(Math.max(0.5, voiceSpeed - 0.1)); },
+              componentId: 'speed-down'
+            },
+              React.createElement(MaterialIcons, { testID: 'MaterialIcons-6', name: 'remove', size: 20, color: '#FFFFFF' })
+            ),
+            React.createElement(TouchableOpacity, { testID: 'TouchableOpacity-4', style: [styles.settingButton, { backgroundColor: theme.colors.primary }],
+              onPress: function() { setVoiceSpeed(Math.min(2.0, voiceSpeed + 0.1)); },
+              componentId: 'speed-up'
+            },
+              React.createElement(MaterialIcons, { testID: 'MaterialIcons-7', name: 'add', size: 20, color: '#FFFFFF' })
+            )
+          )
+        )
+      ),
+      
+      React.createElement(View, { testID: 'View-21', style: [styles.settingsCard, { backgroundColor: theme.colors.card, borderColor: theme.colors.accent }], componentId: 'system-info' },
+        React.createElement(Text, { testID: 'Text-18', style: [styles.settingsCardTitle, { color: theme.colors.textPrimary }] }, 'System Information'),
+        React.createElement(Text, { testID: 'Text-19', style: [styles.infoText, { color: theme.colors.textSecondary }] }, 'Version: 1.0.0'),
+        React.createElement(Text, { testID: 'Text-20', style: [styles.infoText, { color: theme.colors.textSecondary }] }, 'Platform: ' + Platform.OS),
+        React.createElement(Text, { testID: 'Text-21', style: [styles.infoText, { color: theme.colors.textSecondary }] }, 'Status: Fully Operational')
+      )
+    );
+  };
+  // @end:SettingsScreen
+
+  // @section:TabNavigator @depends:[HomeScreen,SettingsScreen]
+  const TabNavigator = function() {
+    const insets = useSafeAreaInsets();
+    const themeContext = useTheme();
+    const theme = themeContext.theme;
+    
+    return React.createElement(View, { testID: 'View-22', style: { flex: 1, width: '100%', height: '100%', overflow: 'hidden' }, componentId: 'tab-navigator-container' },
+      React.createElement(Tab.Navigator, { testID: 'Navigator-1', screenOptions: {
+          headerShown: false,
+          tabBarStyle: { 
+            position: 'absolute', 
+            bottom: 0, 
+            height: TAB_MENU_HEIGHT + insets.bottom, 
+            borderTopWidth: 0, 
+            backgroundColor: theme.colors.card,
+            borderTopColor: theme.colors.accent,
+            borderTopWidth: 1
+          },
+          tabBarItemStyle: { padding: 0 },
+          tabBarActiveTintColor: theme.colors.accent,
+          tabBarInactiveTintColor: theme.colors.textSecondary,
+          tabBarLabelStyle: { fontSize: 12, fontWeight: '600' }
+        }
+      },
+        React.createElement(Tab.Screen, { testID: 'Screen-1', name: 'Jarvis',
+          component: HomeScreen,
+          options: {
+            tabBarIcon: function(props) {
+              return React.createElement(MaterialIcons, { testID: 'MaterialIcons-8', name: 'android', size: 24, color: props.color });
+            }
+          }
+        }),
+        React.createElement(Tab.Screen, { testID: 'Screen-2', name: 'Settings',
+          component: SettingsScreen,
+          options: {
+            tabBarIcon: function(props) {
+              return React.createElement(MaterialIcons, { testID: 'MaterialIcons-9', name: 'settings', size: 24, color: props.color });
+            }
+          }
+        })
+      )
+    );
+  };
+  // @end:TabNavigator
+
+  // @section:styles @depends:[theme]
+  const styles = StyleSheet.create({
+    container: {
+      flex: 1
+    },
+    header: {
+      padding: 20,
+      alignItems: 'center',
+      marginBottom: 20,
+      position: 'relative'
+    },
+    headerTop: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginBottom: 8
+    },
+    headerTitle: {
+      fontSize: 32,
+      fontWeight: 'bold',
+      letterSpacing: 2,
+      marginRight: 12
+    },
+    headerSubtitle: {
+      fontSize: 14,
+      letterSpacing: 1,
+      marginBottom: 20
+    },
+    statusIndicator: {
+      width: 12,
+      height: 12,
+      borderRadius: 6,
+      marginLeft: 8
+    },
+    pulseRing: {
+      width: 100,
+      height: 100,
+      borderRadius: 50,
+      borderWidth: 2,
+      position: 'absolute',
+      bottom: -20,
+      opacity: 0.3
+    },
+    statusCard: {
+      margin: 16,
+      padding: 16,
+      borderRadius: 16,
+      borderWidth: 1,
+      shadowColor: '#64FFDA',
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.3,
+      shadowRadius: 8,
+      elevation: 8
+    },
+    statusHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginBottom: 12
+    },
+    statusTitle: {
+      fontSize: 16,
+      fontWeight: '600',
+      marginLeft: 8
+    },
+    statusGrid: {
+      flexDirection: 'row',
+      justifyContent: 'space-around'
+    },
+    statusItem: {
+      alignItems: 'center'
+    },
+    statusLabel: {
+      fontSize: 12,
+      marginBottom: 4
+    },
+    statusValue: {
+      fontSize: 16,
+      fontWeight: 'bold'
+    },
+    commandInterface: {
+      margin: 16,
+      padding: 16,
+      borderRadius: 16,
+      borderWidth: 1,
+      shadowColor: '#64FFDA',
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.3,
+      shadowRadius: 8,
+      elevation: 8
+    },
+    interfaceHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginBottom: 16
+    },
+    interfaceTitle: {
+      fontSize: 16,
+      fontWeight: '600',
+      marginLeft: 8
+    },
+    inputContainer: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginBottom: 16
+    },
+    commandInput: {
+      flex: 1,
+      height: 44,
+      borderWidth: 1,
+      borderRadius: 12,
+      paddingHorizontal: 12,
+      marginRight: 12,
+      fontSize: 16
+    },
+    inputButton: {
+      width: 44,
+      height: 44,
+      borderRadius: 12,
+      justifyContent: 'center',
+      alignItems: 'center'
+    },
+    voiceButton: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: 16,
+      borderRadius: 12,
+      marginBottom: 12
+    },
+    voiceButtonText: {
+      color: '#FFFFFF',
+      fontSize: 16,
+      fontWeight: '600',
+      marginLeft: 8
+    },
+    responseContainer: {
+      padding: 12,
+      borderRadius: 8,
+      marginTop: 8
+    },
+    responseText: {
+      fontSize: 14,
+      fontStyle: 'italic'
+    },
+    historySection: {
+      margin: 16,
+      padding: 16,
+      borderRadius: 16,
+      borderWidth: 1,
+      shadowColor: '#64FFDA',
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.3,
+      shadowRadius: 8,
+      elevation: 8
+    },
+    historySectionHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      marginBottom: 12
+    },
+    historySectionTitle: {
+      fontSize: 16,
+      fontWeight: '600',
+      marginLeft: 8
+    },
+    historyItem: {
+      paddingVertical: 12,
+      borderBottomWidth: 1
+    },
+    historyCommand: {
+      fontSize: 14,
+      fontWeight: '500',
+      marginBottom: 4
+    },
+    historyResponse: {
+      fontSize: 13,
+      marginBottom: 4
+    },
+    historyTime: {
+      fontSize: 11
+    },
+    settingsHeader: {
+      padding: 20,
+      alignItems: 'center'
+    },
+    settingsTitle: {
+      fontSize: 24,
+      fontWeight: 'bold',
+      letterSpacing: 1
+    },
+    settingsCard: {
+      margin: 16,
+      padding: 16,
+      borderRadius: 16,
+      borderWidth: 1,
+      shadowColor: '#64FFDA',
+      shadowOffset: { width: 0, height: 4 },
+      shadowOpacity: 0.3,
+      shadowRadius: 8,
+      elevation: 8
+    },
+    settingsCardTitle: {
+      fontSize: 16,
+      fontWeight: '600',
+      marginBottom: 12
+    },
+    settingItem: {
+      marginBottom: 16
+    },
+    settingLabel: {
+      fontSize: 14,
+      marginBottom: 8
+    },
+    settingControls: {
+      flexDirection: 'row',
+      justifyContent: 'space-between'
+    },
+    settingButton: {
+      width: 40,
+      height: 40,
+      borderRadius: 20,
+      justifyContent: 'center',
+      alignItems: 'center'
+    },
+    infoText: {
+      fontSize: 14,
+      marginBottom: 8
+    }
+  });
+  // @end:styles
+
+  // @section:return @depends:[ThemeProvider,TabNavigator]
+  return React.createElement(ThemeProvider, { testID: 'ThemeProvider-1' },
+    React.createElement(View, { testID: 'View-23', style: { flex: 1, width: '100%', height: '100%' }, componentId: 'app-root' },
+      React.createElement(StatusBar, { testID: 'StatusBar-1', barStyle: 'light-content', backgroundColor: backgroundColor }),
+      React.createElement(TabNavigator)
+    )
+  );
+  // @end:return
+};
+return ComponentFunction;
